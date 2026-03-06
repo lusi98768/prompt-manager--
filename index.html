@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Rrompt Manger</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome -->
+    <link href="https://cdn.staticfile.net/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+    
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+
+        /* Transitions */
+        .fade-in {
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Toast Notification */
+        #toast-container {
+            position: fixed;
+            top: 20px;
+            right: 10px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            width: calc(100% - 20px);
+        }
+        .toast {
+            padding: 12px 16px;
+            border-radius: 8px;
+            color: white;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            animation: slideIn 0.3s ease-out;
+        }
+        .toast-success { background-color: #10b981; }
+        .toast-error { background-color: #ef4444; }
+        .toast-info { background-color: #3b82f6; }
+        
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        /* Modal Overlay */
+        .modal-overlay {
+            background-color: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(2px);
+        }
+        
+        /* Prompt Editor Modal */
+        .prompt-editor-modal {
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        
+        /* Confirmation Modal */
+        .confirmation-modal {
+            width: 90%;
+            margin: auto;
+        }
+
+        /* Mobile specific styles */
+        @media (max-width: 768px) {
+            .main-layout {
+                flex-direction: column;
+            }
+            
+            .left-panel {
+                border-right: none;
+                border-bottom: 1px solid #e2e8f0;
+            }
+            
+            .right-panel {
+                width: 100%;
+                border-left: none;
+                border-top: 1px solid #e2e8f0;
+            }
+            
+            .composition-area {
+                padding: 1rem;
+            }
+            
+            .category-modal, .save-template-modal {
+                width: 95% !important;
+                max-width: 95% !important;
+            }
+            
+            .mobile-btn-group {
+                flex-wrap: wrap;
+                gap: 0.25rem;
+            }
+            
+            .mobile-btn-group button,
+            .mobile-btn-group label {
+                padding: 0.375rem 0.5rem;
+                font-size: 0.75rem;
+            }
+            
+            .prompt-tag {
+                max-width: 100%;
+            }
+            
+            .template-card {
+                padding: 0.75rem;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen flex flex-col overflow-hidden font-sans">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between shadow-sm z-10">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white font-bold">R</div>
+            <h1 class="text-lg font-bold text-slate-800 tracking-tight">Rrompt Manger</h1>
+        </div>
+        <div class="text-xs text-slate-500">
+            提示词管理与组合工具
+        </div>
+    </header>
+
+    <!-- Main Layout -->
+    <main class="flex-1 flex flex-col md:flex-row overflow-hidden main-layout">
+        
+        <!-- Left Panel: Prompt Library & Categories -->
+        <section class="flex-1 flex flex-col border-r border-slate-200 bg-white min-w-0 left-panel">
+            <!-- Toolbar -->
+            <div class="p-3 border-b border-slate-100 flex justify-between items-center bg-slate-50/50 mobile-btn-group">
+                <h2 class="font-semibold text-slate-700 text-sm"><i class="fa-solid fa-folder-tree mr-2 text-indigo-500"></i>提示词库</h2>
+                <div class="flex gap-2">
+                    <button onclick="openCategoryModal()" class="px-2 py-1 text-xs font-medium bg-white border border-slate-300 rounded hover:bg-slate-50 text-slate-600 transition">
+                        <i class="fa-solid fa-plus mr-1"></i>新建分类
+                    </button>
+                    <label class="px-2 py-1 text-xs font-medium bg-white border border-slate-300 rounded hover:bg-slate-50 text-slate-600 transition cursor-pointer">
+                        <i class="fa-solid fa-file-import mr-1"></i>导入文档
+                        <input type="file" id="bulkImportInput" accept=".csv" class="hidden" onchange="handleBulkImport(this)">
+                    </label>
+                </div>
+            </div>
+
+            <!-- Category Tree Container -->
+            <div id="categoryContainer" class="flex-1 overflow-y-auto p-3 space-y-3">
+                <!-- Categories will be rendered here by JS -->
+                <div class="text-center text-slate-400 mt-10">
+                    <p class="text-sm">暂无分类数据</p>
+                    <p class="text-xs mt-2">请点击右上角"新建分类"或"导入文档"开始使用</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Right Panel: Templates & Composition -->
+        <section class="w-full md:w-[400px] lg:w-[450px] flex flex-col bg-slate-50 border-l border-slate-200 right-panel">
+            
+            <!-- Composition Area (Top Half of Right Panel or Sticky Top) -->
+            <div class="p-3 bg-white border-b border-slate-200 shadow-sm z-10 composition-area">
+                <h2 class="font-semibold text-slate-700 mb-2 flex justify-between items-center text-sm">
+                    <span><i class="fa-solid fa-layer-group mr-2 text-indigo-500"></i>当前组合</span>
+                    <span id="promptCount" class="text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">0</span>
+                </h2>
+                
+                <!-- Selected Prompts Display -->
+                <div id="selectedPromptsArea" class="min-h-[80px] max-h-[150px] overflow-y-auto p-2 bg-slate-50 border border-slate-200 rounded mb-2 flex flex-wrap gap-1.5 content-start">
+                    <span class="text-xs text-slate-400 w-full text-center mt-2 empty-msg">点击左侧提示词或下方输入框添加</span>
+                </div>
+
+                <!-- Custom Input -->
+                <div class="relative mb-2">
+                    <input type="text" id="customPromptInput" 
+                        class="w-full pl-3 pr-10 py-1.5 text-xs border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
+                        placeholder="输入自定义提示词，按回车添加..." onkeydown="handleInputKeydown(event)">
+                    <div class="absolute right-2 top-2 text-slate-400 text-xs">
+                        <i class="fa-solid fa-keyboard"></i> Enter
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="flex gap-2">
+                    <button onclick="copyToClipboard()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs py-1.5 rounded transition shadow-sm flex items-center justify-center gap-2">
+                        <i class="fa-regular fa-copy"></i> 复制
+                    </button>
+                    <button onclick="clearSelection()" class="px-3 bg-white border border-slate-300 hover:bg-red-50 hover:text-red-600 hover:border-red-200 text-slate-600 text-xs py-1.5 rounded transition shadow-sm">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Template Management Area -->
+            <div class="flex-1 flex flex-col overflow-hidden">
+                <div class="p-3 border-b border-slate-200 flex justify-between items-center bg-white">
+                    <h2 class="font-semibold text-slate-700 text-sm"><i class="fa-solid fa-bookmark mr-2 text-indigo-500"></i>模板管理</h2>
+                    <div class="flex gap-1">
+                        <button onclick="openSaveTemplateModal()" class="text-xs bg-indigo-50 text-indigo-600 px-2 py-1 rounded hover:bg-indigo-100 transition">
+                            <i class="fa-solid fa-save mr-1"></i>保存
+                        </button>
+                        <button onclick="exportTemplates()" class="text-xs bg-slate-100 text-slate-600 px-2 py-1 rounded hover:bg-slate-200 transition">
+                            <i class="fa-solid fa-download mr-1"></i>导出
+                        </button>
+                        <label class="text-xs bg-slate-100 text-slate-600 px-2 py-1 rounded hover:bg-slate-200 transition cursor-pointer">
+                            <i class="fa-solid fa-upload mr-1"></i>导入
+                            <input type="file" id="templateImportInput" accept=".csv" class="hidden" onchange="handleTemplateImport(this)">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Template List -->
+                <div id="templateList" class="flex-1 overflow-y-auto p-3 space-y-3">
+                    <!-- Templates rendered here -->
+                    <div class="text-center text-slate-400 text-sm mt-10">暂无保存的模板</div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Toast Container -->
+    <div id="toast-container"></div>
+
+    <!-- Modals -->
+    
+    <!-- Category Modal (Add/Edit) -->
+    <div id="categoryModal" class="fixed inset-0 modal-overlay hidden z-50 flex items-center justify-center">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md mx-4 overflow-hidden fade-in category-modal">
+            <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                <h3 id="categoryModalTitle" class="font-bold text-slate-700">管理分类</h3>
+                <button onclick="closeModal('categoryModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-times"></i></button>
+            </div>
+            <div class="p-6 space-y-4">
+                <input type="hidden" id="catEditId">
+                <input type="hidden" id="subCatEditId">
+                
+                <div>
+                    <label class="block text-sm font-medium text-slate-600 mb-1">一级分类名称</label>
+                    <select id="catLevel1Select" class="w-full border border-slate-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" onchange="handleL1Change()">
+                        <option value="">新建一级分类...</option>
+                    </select>
+                    <input type="text" id="catLevel1Input" class="w-full border border-slate-300 rounded px-3 py-2 text-sm mt-2 focus:ring-2 focus:ring-indigo-500 outline-none hidden" placeholder="输入新一级分类名称">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-slate-600 mb-1">二级分类名称</label>
+                    <select id="catLevel2Select" class="w-full border border-slate-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <option value="">新建二级分类...</option>
+                    </select>
+                    <input type="text" id="catLevel2Input" class="w-full border border-slate-300 rounded px-3 py-2 text-sm mt-2 focus:ring-2 focus:ring-indigo-500 outline-none hidden" placeholder="输入新二级分类名称">
+                </div>
+            </div>
+            <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-3">
+                <button id="btnDeleteCat" onclick="showDeleteConfirmation()" class="mr-auto text-red-500 text-sm hover:text-red-700 hidden"><i class="fa-solid fa-trash"></i> 删除</button>
+                <button onclick="closeModal('categoryModal')" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-200 rounded transition">取消</button>
+                <button onclick="saveCategory()" class="px-4 py-2 text-sm bg-indigo-600 text-white rounded hover:bg-indigo-700 transition shadow-sm">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirmation Modal -->
+    <div id="confirmationModal" class="fixed inset-0 modal-overlay hidden z-50 flex items-center justify-center">
+        <div class="bg-white rounded-xl shadow-2xl confirmation-modal fade-in">
+            <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                <h3 class="font-bold text-slate-700">确认删除</h3>
+                <button onclick="closeModal('confirmationModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-times"></i></button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div id="confirmationMessage" class="text-slate-600"></div>
+            </div>
+            <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-3">
+                <button onclick="closeModal('confirmationModal')" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-200 rounded transition">取消</button>
+                <button id="confirmDeleteBtn" class="px-4 py-2 text-sm bg-red-600 text-white rounded hover:bg-red-700 transition shadow-sm">确定删除</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Save Template Modal -->
+    <div id="saveTemplateModal" class="fixed inset-0 modal-overlay hidden z-50 flex items-center justify-center">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md mx-4 overflow-hidden fade-in save-template-modal">
+            <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                <h3 class="font-bold text-slate-700">保存为模板</h3>
+                <button onclick="closeModal('saveTemplateModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-times"></i></button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-600 mb-1">模板名称</label>
+                    <input type="text" id="templateNameInput" class="w-full border border-slate-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="例如：高质量文章生成">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-600 mb-1">关联二级分类</label>
+                    <select id="templateCategorySelect" class="w-full border border-slate-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <option value="通用">通用</option>
+                    </select>
+                </div>
+            </div>
+            <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-3">
+                <button onclick="closeModal('saveTemplateModal')" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-200 rounded transition">取消</button>
+                <button onclick="confirmSaveTemplate()" class="px-4 py-2 text-sm bg-indigo-600 text-white rounded hover:bg-indigo-700 transition shadow-sm">确认保存</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Prompt Editor Modal -->
+    <div id="promptEditorModal" class="fixed inset-0 modal-overlay hidden z-50 flex items-center justify-center">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg mx-4 overflow-hidden fade-in prompt-editor-modal">
+            <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                <h3 id="promptEditorModalTitle" class="font-bold text-slate-700">编辑提示词</h3>
+                <button onclick="closeModal('promptEditorModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-times"></i></button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-600 mb-1">分类路径</label>
+                    <div id="promptEditorPath" class="text-sm text-slate-600 bg-slate-100 p-2 rounded"></div>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium text-slate-600 mb-1">提示词列表</label>
+                    <div class="flex flex-col gap-2 max-h-60 overflow-y-auto">
+                        <div class="flex items-center gap-2">
+                            <input type="text" id="newPromptInput" class="flex-1 border border-slate-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="输入新的提示词，按回车添加" onkeydown="handleNewPromptKeydown(event)">
+                            <button onclick="addNewPrompt()" class="px-3 py-2 text-sm bg-indigo-600 text-white rounded hover:bg-indigo-700 transition">添加</button>
+                        </div>
+                        
+                        <ul id="promptList" class="space-y-2">
+                            <!-- Prompts will be added here dynamically -->
+                        </ul>
+                    </div>
+                </div>
+            </div>
+            <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-3">
+                <button onclick="closeModal('promptEditorModal')" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-200 rounded transition">取消</button>
+                <button onclick="savePromptChanges()" class="px-4 py-2 text-sm bg-indigo-600 text-white rounded hover:bg-indigo-700 transition shadow-sm">保存更改</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- State Management ---
+        const state = {
+            categories: [], // { id, name, expanded, subcategories: [{ id, name, expanded, prompts: [] }] }
+            selectedPrompts: [], // { id, text, isCustom }
+            templates: [] // { id, name, category, content }
+        };
+
+        const SEPARATOR = ', '; // Comma as separator for prompts
+
+        // --- Data Persistence ---
+        const STORAGE_KEY = 'rrompt-manager-data';
+        
+        function loadData() {
+            try {
+                const storedData = localStorage.getItem(STORAGE_KEY);
+                if (storedData) {
+                    const parsed = JSON.parse(storedData);
+                    state.categories = parsed.categories || [];
+                    state.selectedPrompts = parsed.selectedPrompts || [];
+                    state.templates = parsed.templates || [];
+                    
+                    // Ensure all objects have required properties after loading
+                    state.categories.forEach(cat => {
+                        if (cat.expanded === undefined) cat.expanded = false;
+                        cat.subcategories.forEach(sub => {
+                            if (sub.expanded === undefined) sub.expanded = false;
+                        });
+                    });
+                    
+                    renderCategories();
+                    renderSelectedPrompts();
+                    renderTemplates();
+                    
+                    console.log('数据加载成功');
+                } else {
+                    // Initialize with default data if no stored data
+                    initializeDefaultData();
+                }
+            } catch (error) {
+                console.error('加载数据失败:', error);
+                initializeDefaultData();
+            }
+        }
+        
+        function saveData() {
+            try {
+                const dataToStore = {
+                    categories: state.categories,
+                    selectedPrompts: state.selectedPrompts,
+                    templates: state.templates
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToStore));
+                console.log('数据已保存');
+            } catch (error) {
+                console.error('保存数据失败:', error);
+            }
+        }
+        
+        function initializeDefaultData() {
+            state.categories = [
+                {
+                    id: 'c1',
+                    name: '写作辅助',
+                    expanded: true,
+                    subcategories: [
+                        {
+                            id: 's1',
+                            name: '小说创作',
+                            expanded: true,
+                            prompts: ['富有想象力的', '情节跌宕起伏的', '人物性格鲜明的']
+                        },
+                        {
+                            id: 's2',
+                            name: '文案写作',
+                            expanded: false,
+                            prompts: ['吸引眼球的标题', '情感共鸣', '行动号召']
+                        }
+                    ]
+                },
+                {
+                    id: 'c2',
+                    name: '编程开发',
+                    expanded: false,
+                    subcategories: [
+                        {
+                            id: 's3',
+                            name: 'Python',
+                            expanded: false,
+                            prompts: ['代码简洁', '注释详细', '遵循PEP8规范']
+                        }
+                    ]
+                }
+            ];
+            renderCategories();
+            renderTemplates();
+        }
+
+        // --- Helpers ---
+        function generateId() {
+            return Math.random().toString(36).substr(2, 9);
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = `toast toast-${type}`;
+            
+            let icon = '';
+            if (type === 'success') icon = '<i class="fa-solid fa-check-circle mr-2"></i>';
+            if (type === 'error') icon = '<i class="fa-solid fa-exclamation-circle mr-2"></i>';
+            if (type === 'info') icon = '<i class="fa-solid fa-info-circle mr-2"></i>';
+
+            toast.innerHTML = `<span>${icon}${message}</span>`;
+            
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(100%)';
+                setTimeout(() => toast.remove(), 3000);
+            }, 3000);
+        }
+
+        // --- Core Logic: Categories & Prompts ---
+
+        function renderCategories() {
+            const container = document.getElementById('categoryContainer');
+            container.innerHTML = '';
+
+            if (state.categories.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center text-slate-400 mt-10">
+                        <p class="text-sm">暂无分类数据</p>
+                        <p class="text-xs mt-2">请点击右上角"新建分类"或"导入文档"开始使用</p>
+                    </div>`;
+                return;
+            }
+
+            state.categories.forEach(cat => {
+                const catEl = document.createElement('div');
+                catEl.className = 'border border-slate-200 rounded-lg overflow-hidden bg-white shadow-sm';
+                
+                // L1 Header
+                const l1Header = document.createElement('div');
+                l1Header.className = 'px-3 py-2.5 bg-slate-50 border-b border-slate-100 flex justify-between items-center cursor-pointer hover:bg-slate-100 transition';
+                l1Header.onclick = (e) => {
+                    if(e.target.closest('button')) return; // Prevent triggering when clicking edit btn
+                    toggleExpand(cat.id, 'l1');
+                };
+                l1Header.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <i class="fa-solid fa-chevron-${cat.expanded ? 'down' : 'right'} text-xs text-slate-400"></i>
+                        <span class="font-medium text-slate-700 text-sm">${cat.name}</span>
+                        <span class="text-xs bg-slate-200 text-slate-600 px-1.5 rounded-full">${cat.subcategories.length}</span>
+                    </div>
+                    <div class="flex gap-1">
+                        <button onclick="openCategoryModal('${cat.id}', null)" class="text-slate-400 hover:text-indigo-600 text-xs px-2 py-1 rounded hover:bg-white transition">
+                            <i class="fa-solid fa-pen"></i>
+                        </button>
+                        <button onclick="deleteCategoryWithId('${cat.id}', 'l1')" class="text-slate-400 hover:text-red-500 text-xs px-2 py-1 rounded hover:bg-white transition">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </div>
+                `;
+
+                catEl.appendChild(l1Header);
+
+                // L2 Container
+                const l2Container = document.createElement('div');
+                l2Container.className = `p-2 space-y-2 ${cat.expanded ? '' : 'hidden'}`;
+
+                cat.subcategories.forEach(sub => {
+                    const subEl = document.createElement('div');
+                    subEl.className = 'border border-slate-100 rounded bg-white';
+                    
+                    // L2 Header
+                    const subHeader = document.createElement('div');
+                    subHeader.className = 'px-2.5 py-2 flex justify-between items-center cursor-pointer hover:bg-slate-50 transition';
+                    subHeader.onclick = (e) => {
+                        if(e.target.closest('button')) return;
+                        toggleExpand(sub.id, 'l2');
+                    };
+                    subHeader.innerHTML = `
+                        <div class="flex items-center gap-2">
+                            <i class="fa-solid fa-chevron-${sub.expanded ? 'down' : 'right'} text-[10px] text-slate-400"></i>
+                            <span class="text-xs font-medium text-slate-600">${sub.name}</span>
+                            <span class="text-[10px] bg-slate-100 text-slate-500 px-1 rounded">${sub.prompts.length}</span>
+                        </div>
+                        <div class="flex gap-1">
+                            <button onclick="openPromptEditor('${cat.id}', '${sub.id}')" class="text-slate-300 hover:text-indigo-600 text-[10px] px-1.5 py-0.5 rounded hover:bg-white transition">
+                                <i class="fa-solid fa-edit"></i>
+                            </button>
+                            <button onclick="deleteCategoryWithId('${sub.id}', 'l2')" class="text-slate-300 hover:text-red-500 text-[10px] px-1.5 py-0.5 rounded hover:bg-white transition">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    `;
+
+                    // Prompts List
+                    const promptsList = document.createElement('div');
+                    promptsList.className = `px-1.5 pb-2 flex flex-wrap gap-1.5 ${sub.expanded ? '' : 'hidden'}`;
+                    
+                    sub.prompts.forEach(promptText => {
+                        const pTag = document.createElement('button');
+                        pTag.className = 'text-xs px-1.5 py-1 bg-indigo-50 text-indigo-700 rounded border border-indigo-100 hover:bg-indigo-100 hover:border-indigo-200 transition truncate max-w-[120px] prompt-tag';
+                        pTag.textContent = promptText;
+                        pTag.onclick = () => addPromptToSelection(promptText);
+                        promptsList.appendChild(pTag);
+                    });
+
+                    if(sub.prompts.length === 0) {
+                        promptsList.innerHTML = '<span class="text-xs text-slate-400 px-1.5 py-1">暂无提示词</span>';
+                    }
+
+                    subEl.appendChild(subHeader);
+                    subEl.appendChild(promptsList);
+                    l2Container.appendChild(subEl);
+                });
+
+                // Add Subcategory Button in L1
+                const addSubBtn = document.createElement('button');
+                addSubBtn.className = 'w-full py-1 text-xs text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 border border-dashed border-slate-200 rounded mt-2 transition';
+                addSubBtn.innerHTML = '<i class="fa-solid fa-plus mr-1"></i>添加二级分类';
+                addSubBtn.onclick = () => openCategoryModal(cat.id, null, true);
+
+                l2Container.appendChild(addSubBtn);
+                catEl.appendChild(l2Container);
+                container.appendChild(catEl);
+            });
+        }
+
+        function toggleExpand(id, level) {
+            if (level === 'l1') {
+                const cat = state.categories.find(c => c.id === id);
+                if (cat) cat.expanded = !cat.expanded;
+            } else {
+                state.categories.forEach(cat => {
+                    const sub = cat.subcategories.find(s => s.id === id);
+                    if (sub) sub.expanded = !sub.expanded;
+                });
+            }
+            renderCategories();
+            saveData(); // Save state after expanding/collapsing
+        }
+
+        // --- Core Logic: Selection & Composition ---
+
+        function renderSelectedPrompts() {
+            const container = document.getElementById('selectedPromptsArea');
+            const countBadge = document.getElementById('promptCount');
+            
+            container.innerHTML = '';
+            countBadge.textContent = state.selectedPrompts.length;
+
+            if (state.selectedPrompts.length === 0) {
+                container.innerHTML = '<span class="text-xs text-slate-400 w-full text-center mt-2 empty-msg">点击左侧提示词或下方输入框添加</span>';
+                return;
+            }
+
+            state.selectedPrompts.forEach((item, index) => {
+                const tag = document.createElement('div');
+                tag.className = 'bg-indigo-100 text-indigo-800 text-xs px-2 py-1 rounded-md border border-indigo-200 flex items-center gap-1 animate-fade-in prompt-tag';
+                tag.innerHTML = `
+                    <span class="max-w-[150px] truncate cursor-pointer" title="${item.text}">${item.text}</span>
+                    <button onclick="removePromptFromSelection(${index})" class="text-indigo-400 hover:text-red-500 transition">
+                        <i class="fa-solid fa-times text-[10px]"></i>
+                    </button>
+                `;
+                container.appendChild(tag);
+            });
+        }
+
+        function addPromptToSelection(text) {
+            // Avoid duplicates
+            if (state.selectedPrompts.some(p => p.text === text)) {
+                showToast('该提示词已在组合中', 'info');
+                return;
+            }
+            state.selectedPrompts.push({ id: generateId(), text: text });
+            renderSelectedPrompts();
+            saveData(); // Save state after adding prompt
+        }
+
+        function removePromptFromSelection(index) {
+            state.selectedPrompts.splice(index, 1);
+            renderSelectedPrompts();
+            saveData(); // Save state after removing prompt
+        }
+
+        function clearSelection() {
+            state.selectedPrompts = [];
+            renderSelectedPrompts();
+            saveData(); // Save state after clearing selection
+            showToast('已清空所有提示词', 'info');
+        }
+
+        function handleInputKeydown(event) {
+            if (event.key === 'Enter') {
+                event.preventDefault(); // Prevent form submission if any
+                const input = event.target;
+                const text = input.value.trim();
+                if (text) {
+                    addPromptToSelection(text);
+                    input.value = '';
+                }
+            } else if (event.key === 'Backspace' && event.target.value === '') {
+                // Remove last prompt if input is empty and backspace is pressed
+                if (state.selectedPrompts.length > 0) {
+                    state.selectedPrompts.pop();
+                    renderSelectedPrompts();
+                    saveData(); // Save state after removing prompt
+                }
+            }
+        }
+
+        function getCombinedString() {
+            return state.selectedPrompts.map(p => p.text).join(SEPARATOR);
+        }
+
+        function copyToClipboard() {
+            const text = getCombinedString();
+            if (!text) {
+                showToast('没有可复制的内容', 'error');
+                return;
+            }
+            navigator.clipboard.writeText(text).then(() => {
+                showToast('复制成功！', 'success');
+            }).catch(err => {
+                // Fallback for older browsers
+                try {
+                    const textarea = document.createElement('textarea');
+                    textarea.value = text;
+                    document.body.appendChild(textarea);
+                    textarea.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(textarea);
+                    showToast('复制成功！', 'success');
+                } catch (fallbackErr) {
+                    showToast('复制失败，请手动复制', 'error');
+                }
+            });
+        }
+
+        // --- Prompt Editor Functions ---
+
+        function openPromptEditor(l1Id, l2Id) {
+            const l1Cat = state.categories.find(c => c.id === l1Id);
+            const l2Cat = l1Cat.subcategories.find(s => s.id === l2Id);
+            
+            if (!l1Cat || !l2Cat) {
+                showToast('找不到指定分类', 'error');
+                return;
+            }
+            
+            // Set up the editor
+            document.getElementById('promptEditorPath').textContent = `${l1Cat.name} / ${l2Cat.name}`;
+            document.getElementById('promptEditorModalTitle').textContent = `编辑提示词 - ${l2Cat.name}`;
+            
+            // Store current context
+            document.getElementById('promptEditorModal').setAttribute('data-l1-id', l1Id);
+            document.getElementById('promptEditorModal').setAttribute('data-l2-id', l2Id);
+            
+            // Render prompts
+            renderPromptList(l2Cat.prompts);
+            
+            // Clear new prompt input
+            document.getElementById('newPromptInput').value = '';
+            
+            openModal('promptEditorModal');
+        }
+
+        function renderPromptList(prompts) {
+            const listContainer = document.getElementById('promptList');
+            listContainer.innerHTML = '';
+            
+            if (prompts.length === 0) {
+                listContainer.innerHTML = '<li class="text-center text-slate-400 py-4">暂无提示词</li>';
+                return;
+            }
+            
+            prompts.forEach((prompt, index) => {
+                const li = document.createElement('li');
+                li.className = 'flex items-center justify-between bg-slate-50 p-2 rounded border border-slate-200';
+                li.innerHTML = `
+                    <span class="text-sm text-slate-700 flex-1">${prompt}</span>
+                    <button onclick="removePrompt(${index})" class="text-red-500 hover:text-red-700 text-sm px-2 py-1">
+                        <i class="fa-solid fa-trash"></i>
+                    </button>
+                `;
+                listContainer.appendChild(li);
+            });
+        }
+
+        function handleNewPromptKeydown(event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                addNewPrompt();
+            }
+        }
+
+        function addNewPrompt() {
+            const input = document.getElementById('newPromptInput');
+            const text = input.value.trim();
+            
+            if (!text) {
+                showToast('请输入提示词', 'error');
+                return;
+            }
+            
+            // Get current context
+            const l1Id = document.getElementById('promptEditorModal').getAttribute('data-l1-id');
+            const l2Id = document.getElementById('promptEditorModal').getAttribute('data-l2-id');
+            
+            const l2Cat = state.categories
+                .find(c => c.id === l1Id)
+                .subcategories.find(s => s.id === l2Id);
+            
+            // Check for duplicates
+            if (l2Cat.prompts.includes(text)) {
+                showToast('该提示词已存在', 'info');
+                return;
+            }
+            
+            l2Cat.prompts.push(text);
+            renderPromptList(l2Cat.prompts);
+            input.value = '';
+        }
+
+        function removePrompt(index) {
+            // Get current context
+            const l1Id = document.getElementById('promptEditorModal').getAttribute('data-l1-id');
+            const l2Id = document.getElementById('promptEditorModal').getAttribute('data-l2-id');
+            
+            const l2Cat = state.categories
+                .find(c => c.id === l1Id)
+                .subcategories.find(s => s.id === l2Id);
+            
+            l2Cat.prompts.splice(index, 1);
+            renderPromptList(l2Cat.prompts);
+        }
+
+        function savePromptChanges() {
+            // Changes are already saved in the state, so just close the modal
+            closeModal('promptEditorModal');
+            renderCategories(); // Re-render to reflect changes
+            saveData(); // Save state after saving prompt changes
+            showToast('提示词已保存', 'success');
+        }
+
+        // --- Core Logic: Templates ---
+
+        function renderTemplates() {
+            const container = document.getElementById('templateList');
+            container.innerHTML = '';
+
+            if (state.templates.length === 0) {
+                container.innerHTML = '<div class="text-center text-slate-400 text-sm mt-10">暂无保存的模板</div>';
+                return;
+            }
+
+            state.templates.forEach(tpl => {
+                const el = document.createElement('div');
+                el.className = 'bg-white p-2.5 rounded border border-slate-200 shadow-sm hover:shadow-md transition group template-card';
+                el.innerHTML = `
+                    <div class="flex justify-between items-start mb-1.5">
+                        <h4 class="font-bold text-xs text-slate-700">${tpl.name}</h4>
+                        <button onclick="deleteTemplate('${tpl.id}')" class="text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition"><i class="fa-solid fa-trash"></i></button>
+                    </div>
+                    <div class="text-[10px] text-indigo-500 mb-1.5 bg-indigo-50 inline-block px-1.5 py-0.5 rounded">${tpl.category}</div>
+                    <div class="text-[10px] text-slate-500 break-all line-clamp-2 mb-2">${tpl.content}</div>
+                    <button onclick="loadTemplate('${tpl.id}')" class="w-full py-1 text-xs bg-slate-100 hover:bg-indigo-100 text-slate-600 hover:text-indigo-700 rounded transition">
+                        <i class="fa-solid fa-play mr-1"></i> 应用此模板
+                    </button>
+                `;
+                container.appendChild(el);
+            });
+        }
+
+        function loadTemplate(id) {
+            const tpl = state.templates.find(t => t.id === id);
+            if (tpl) {
+                // Split by separator to restore array
+                const parts = tpl.content.split(SEPARATOR).filter(t => t.trim() !== '');
+                state.selectedPrompts = parts.map(text => ({ id: generateId(), text: text.trim() }));
+                renderSelectedPrompts();
+                saveData(); // Save state after loading template
+                showToast(`已加载模板: ${tpl.name}`, 'success');
+            }
+        }
+
+        function deleteTemplate(id) {
+            // No confirmation prompt as requested
+            state.templates = state.templates.filter(t => t.id !== id);
+            renderTemplates();
+            saveData(); // Save state after deleting template
+            showToast('模板已删除', 'info');
+        }
+
+        // --- Modal Logic ---
+
+        function openModal(id) {
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        // Category Modal Logic
+        function openCategoryModal(l1Id = null, l2Id = null, isAddingSub = false) {
+            const modal = document.getElementById('categoryModal');
+            const l1Select = document.getElementById('catLevel1Select');
+            const l1Input = document.getElementById('catLevel1Input');
+            const l2Select = document.getElementById('catLevel2Select');
+            const l2Input = document.getElementById('catLevel2Input');
+            const deleteBtn = document.getElementById('btnDeleteCat');
+            const title = document.getElementById('categoryModalTitle');
+
+            // Reset fields
+            l1Select.innerHTML = '<option value="">新建一级分类...</option>';
+            l2Select.innerHTML = '<option value="">新建二级分类...</option>';
+            l1Input.value = '';
+            l2Input.value = '';
+            l1Input.classList.add('hidden');
+            l2Input.classList.add('hidden');
+            l1Select.classList.remove('hidden');
+            l2Select.classList.remove('hidden');
+            deleteBtn.classList.add('hidden');
+
+            // Populate L1 Select
+            state.categories.forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c.id;
+                opt.textContent = c.name;
+                l1Select.appendChild(opt);
+            });
+
+            if (l1Id) {
+                // Editing existing L1 or Adding Sub to L1
+                l1Select.value = l1Id;
+                handleL1Change(); // Populate L2
+
+                if (l2Id) {
+                    // Editing L2
+                    title.textContent = "编辑二级分类";
+                    l2Select.value = l2Id;
+                    l2Select.classList.add('hidden');
+                    l2Input.classList.remove('hidden');
+                    l2Input.value = state.categories.find(c => c.id === l1Id).subcategories.find(s => s.id === l2Id).name;
+                    deleteBtn.classList.remove('hidden');
+                } else {
+                    // Adding Sub to L1
+                    title.textContent = "添加二级分类";
+                    l2Select.classList.add('hidden');
+                    l2Input.classList.remove('hidden');
+                    l2Input.focus();
+                }
+            } else {
+                // Adding new L1
+                title.textContent = "新建一级分类";
+                l1Select.classList.add('hidden');
+                l1Input.classList.remove('hidden');
+                l1Input.focus();
+                l2Select.disabled = true;
+            }
+
+            // Store IDs for saving
+            document.getElementById('catEditId').value = l1Id || '';
+            document.getElementById('subCatEditId').value = l2Id || '';
+
+            openModal('categoryModal');
+        }
+
+        function handleL1Change() {
+            const l1Id = document.getElementById('catLevel1Select').value;
+            const l2Select = document.getElementById('catLevel2Select');
+            l2Select.innerHTML = '<option value="">新建二级分类...</option>';
+            
+            if (l1Id) {
+                const cat = state.categories.find(c => c.id === l1Id);
+                if (cat) {
+                    cat.subcategories.forEach(s => {
+                        const opt = document.createElement('option');
+                        opt.value = s.id;
+                        opt.textContent = s.name;
+                        l2Select.appendChild(opt);
+                    });
+                    l2Select.disabled = false;
+                }
+            } else {
+                l2Select.disabled = true;
+            }
+        }
+
+        function saveCategory() {
+            const editL1Id = document.getElementById('catEditId').value;
+            const editL2Id = document.getElementById('subCatEditId').value;
+            
+            const l1SelectVal = document.getElementById('catLevel1Select').value;
+            const l1InputVal = document.getElementById('catLevel1Input').value.trim();
+            const l2SelectVal = document.getElementById('catLevel2Select').value;
+            const l2InputVal = document.getElementById('catLevel2Input').value.trim();
+
+            let targetL1Id = editL1Id || l1SelectVal;
+            let targetL2Id = editL2Id || l2SelectVal;
+            let newL1Name = l1InputVal;
+            let newL2Name = l2InputVal;
+
+            // Logic to determine operation
+            if (!editL1Id && !editL2Id) {
+                // Create New L1
+                if (!newL1Name) return showToast('请输入一级分类名称', 'error');
+                state.categories.push({
+                    id: generateId(),
+                    name: newL1Name,
+                    expanded: true,
+                    subcategories: []
+                });
+            } else if (editL1Id && !editL2Id) {
+                // Create New L2 under existing L1
+                if (!newL2Name) return showToast('请输入二级分类名称', 'error');
+                const cat = state.categories.find(c => c.id === editL1Id);
+                if (cat) {
+                    cat.subcategories.push({
+                        id: generateId(),
+                        name: newL2Name,
+                        expanded: true,
+                        prompts: []
+                    });
+                    cat.expanded = true;
+                }
+            } else if (editL1Id && editL2Id) {
+                // Edit L2 Name
+                if (!newL2Name) return showToast('请输入二级分类名称', 'error');
+                const cat = state.categories.find(c => c.id === editL1Id);
+                if (cat) {
+                    const sub = cat.subcategories.find(s => s.id === editL2Id);
+                    if (sub) sub.name = newL2Name;
+                }
+            }
+
+            renderCategories();
+            saveData(); // Save state after saving category
+            closeModal('categoryModal');
+            showToast('分类已保存', 'success');
+        }
+
+        function showDeleteConfirmation() {
+            const l1Id = document.getElementById('catEditId').value;
+            const l2Id = document.getElementById('subCatEditId').value;
+            
+            if (l2Id) {
+                // Deleting L2
+                document.getElementById('confirmationMessage').textContent = '确定要删除这个二级分类及其所有提示词吗？';
+            } else {
+                // Deleting L1
+                document.getElementById('confirmationMessage').textContent = '确定要删除这个一级分类及其所有子分类和提示词吗？';
+            }
+            
+            // Store IDs for later use in deletion
+            document.getElementById('confirmDeleteBtn').onclick = function() {
+                performDeletion(l1Id, l2Id);
+                closeModal('confirmationModal');
+            };
+            
+            openModal('confirmationModal');
+        }
+
+        function performDeletion(l1Id, l2Id) {
+            if (l2Id) {
+                // Delete L2
+                const cat = state.categories.find(c => c.id === l1Id);
+                if (cat) {
+                    cat.subcategories = cat.subcategories.filter(s => s.id !== l2Id);
+                }
+            } else {
+                // Delete L1
+                state.categories = state.categories.filter(c => c.id !== l1Id);
+            }
+
+            renderCategories();
+            saveData(); // Save state after deletion
+            closeModal('categoryModal');
+            showToast('分类已删除', 'info');
+        }
+
+        function deleteCategoryWithId(id, level) {
+            // Prepare confirmation message
+            let message = '';
+            if (level === 'l1') {
+                message = '确定要删除这个一级分类及其所有子分类和提示词吗？';
+            } else if (level === 'l2') {
+                message = '确定要删除这个二级分类及其所有提示词吗？';
+            }
+            
+            // Show confirmation modal
+            document.getElementById('confirmationMessage').textContent = message;
+            
+            // Set up the confirmation button action
+            document.getElementById('confirmDeleteBtn').onclick = function() {
+                if (level === 'l1') {
+                    state.categories = state.categories.filter(c => c.id !== id);
+                } else if (level === 'l2') {
+                    state.categories.forEach(c => {
+                        c.subcategories = c.subcategories.filter(s => s.id !== id);
+                    });
+                }
+                
+                renderCategories();
+                saveData(); // Save state after deletion
+                closeModal('confirmationModal');
+                showToast(level === 'l1' ? '一级分类已删除' : '二级分类已删除', 'info');
+            };
+            
+            openModal('confirmationModal');
+        }
+
+        // Save Template Modal Logic
+        function openSaveTemplateModal() {
+            if (state.selectedPrompts.length === 0) {
+                showToast('请先选择提示词', 'error');
+                return;
+            }
+            
+            const select = document.getElementById('templateCategorySelect');
+            select.innerHTML = '<option value="通用">通用</option>';
+            
+            // Populate categories
+            state.categories.forEach(c => {
+                c.subcategories.forEach(s => {
+                    const opt = document.createElement('option');
+                    opt.value = s.name; // Using name for simplicity as per CSV requirement
+                    opt.textContent = `${c.name} / ${s.name}`;
+                    select.appendChild(opt);
+                });
+            });
+
+            document.getElementById('templateNameInput').value = '';
+            openModal('saveTemplateModal');
+        }
+
+        function confirmSaveTemplate() {
+            const name = document.getElementById('templateNameInput').value.trim();
+            const category = document.getElementById('templateCategorySelect').value;
+            const content = getCombinedString();
+
+            if (!name) return showToast('请输入模板名称', 'error');
+
+            state.templates.push({
+                id: generateId(),
+                name,
+                category,
+                content
+            });
+
+            renderTemplates();
+            saveData(); // Save state after saving template
+            closeModal('saveTemplateModal');
+            showToast('模板保存成功', 'success');
+        }
+
+        // --- Import / Export Logic ---
+
+        // 1. Bulk Import Prompts (CSV: L1, L2, P1, P2...)
+        function handleBulkImport(input) {
+            const file = input.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result;
+                const lines = text.split(/\r\n|\n/);
+                let count = 0;
+
+                lines.forEach(line => {
+                    if (!line.trim()) return;
+                    const cols = line.split(',').map(c => c.trim());
+                    if (cols.length < 3) return; // Need at least L1, L2, 1 Prompt
+
+                    const l1Name = cols[0];
+                    const l2Name = cols[1];
+                    const prompts = cols.slice(2);
+
+                    // Find or Create L1
+                    let l1Cat = state.categories.find(c => c.name === l1Name);
+                    if (!l1Cat) {
+                        l1Cat = { id: generateId(), name: l1Name, expanded: true, subcategories: [] };
+                        state.categories.push(l1Cat);
+                    }
+
+                    // Find or Create L2
+                    let l2Cat = l1Cat.subcategories.find(s => s.name === l2Name);
+                    if (!l2Cat) {
+                        l2Cat = { id: generateId(), name: l2Name, expanded: true, prompts: [] };
+                        l1Cat.subcategories.push(l2Cat);
+                    }
+
+                    // Add Prompts (Merge)
+                    prompts.forEach(p => {
+                        if (p && !l2Cat.prompts.includes(p)) {
+                            l2Cat.prompts.push(p);
+                            count++;
+                        }
+                    });
+                });
+
+                renderCategories();
+                saveData(); // Save state after importing
+                input.value = ''; // Reset input
+                showToast(`成功导入 ${count} 个提示词`, 'success');
+            };
+            reader.readAsText(file, 'UTF-8'); // Explicitly set encoding
+        }
+
+        // 2. Export Templates (CSV: Name, L2, Content)
+        function exportTemplates() {
+            if (state.templates.length === 0) {
+                showToast('没有模板可导出', 'error');
+                return;
+            }
+
+            let csvContent = "data:text/csv;charset=utf-8,\uFEFF"; // Add BOM
+            csvContent += "模板名称,二级分类,提示词组合\n";
+
+            state.templates.forEach(t => {
+                // Escape commas in content to prevent breaking CSV structure
+                const safeContent = `"${t.content.replace(/"/g, '""')}"`; 
+                csvContent += `${t.name},${t.category},${safeContent}\n`;
+            });
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", "rrompt_templates.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // 3. Import Templates (CSV: Name, L2, Content)
+        function handleTemplateImport(input) {
+            const file = input.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result;
+                const lines = text.split(/\r\n|\n/);
+                let count = 0;
+
+                // Skip header if exists (simple check)
+                let startIndex = 0;
+                if (lines[0].includes('模板名称')) startIndex = 1;
+
+                for (let i = startIndex; i < lines.length; i++) {
+                    const line = lines[i].trim();
+                    if (!line) continue;
+                    
+                    // Handle quoted content
+                    const matches = line.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g);
+                    // A more robust regex for CSV parsing is complex, using a simple split for this demo
+                    // Assuming standard CSV format generated by this app
+                    const parts = line.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/); 
+                    
+                    if (parts.length >= 3) {
+                        const name = parts[0].replace(/^"|"$/g, '').trim();
+                        const cat = parts[1].trim();
+                        const content = parts.slice(2).join(',').replace(/^"|"$/g, '').trim();
+
+                        if (name && content) {
+                            state.templates.push({
+                                id: generateId(),
+                                name,
+                                category: cat,
+                                content
+                            });
+                            count++;
+                        }
+                    }
+                }
+
+                renderTemplates();
+                saveData(); // Save state after importing templates
+                input.value = '';
+                showToast(`成功导入 ${count} 个模板`, 'success');
+            };
+            reader.readAsText(file, 'UTF-8'); // Explicitly set encoding
+        }
+
+        // --- Initialization ---
+        // Load data from localStorage when page loads
+        window.addEventListener('DOMContentLoaded', () => {
+            loadData();
+        });
+
+        // Save data before page unloads
+        window.addEventListener('beforeunload', () => {
+            saveData();
+        });
+    </script>
+</body>
+</html>
